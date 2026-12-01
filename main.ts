@@ -1,7 +1,7 @@
 // Token Radar's entry point (Node 22, standard library only).
 //
 // Reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>),
-// scores every rankable pre-token protocol with the comparables model in
+// scores every snapshot protocol with the comparables model in
 // lib/radar.ts, writes the ranked board to /output/board.json, writes the
 // dashboard's data beside the page as /output/data.js, copies this
 // repository's dashboard/ and screenshots/ to /output, and writes
@@ -91,7 +91,18 @@ function copyFiles(from: string, to: string): string[] {
 
 rmSync(join(out, 'dashboard'), { recursive: true, force: true });
 rmSync(join(out, 'screenshots'), { recursive: true, force: true });
-copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+// The gate refuses a dashboard without its page and at least one stylesheet
+// and one script: fail here with a plain message instead of shipping it.
+const hasPage = dashFiles.includes('index.html');
+const hasCss = dashFiles.some((n) => n.endsWith('.css'));
+const hasJs = dashFiles.some((n) => n.endsWith('.js'));
+if (!hasPage || !hasCss || !hasJs) {
+  process.stderr.write(
+    `token radar: dashboard/ needs index.html and at least one .css and one .js (page: ${hasPage}, css: ${hasCss}, js: ${hasJs})\n`,
+  );
+  process.exit(1);
+}
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
   process.stderr.write(
@@ -119,6 +130,6 @@ writeFileSync(
 );
 
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')}, ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
