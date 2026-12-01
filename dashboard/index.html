@@ -1,86 +1,110 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Token Radar | Research desk</title>
-    <link rel="stylesheet" href="app.css" />
-  </head>
-  <body>
-    <header>
-      <div class="brand"><i aria-hidden="true"></i>Token Radar</div>
-      <span id="stamp"></span>
-    </header>
-    <main>
-      <section class="intro">
-        <div>
-          <h1>Launch research desk</h1>
-          <p>
-            Screen candidates, inspect comparable valuations and price the work.
-          </p>
-        </div>
-        <button id="audit">Model audit &gt;</button>
-      </section>
-      <section
-        class="metrics"
-        id="kpi"
-        aria-label="Snapshot integrity"
-      ></section>
-      <section id="research" hidden></section>
-      <section id="workspace">
-        <div class="head">
-          <h2>Protocol board</h2>
-          <small id="count"></small>
-        </div>
-        <nav id="lanes" aria-label="Research lanes"></nav>
-        <div class="filters">
-          <input
-            id="query"
-            type="search"
-            aria-label="Search protocol"
-            placeholder="Search protocol or slug"
-          /><select id="category" aria-label="Category"></select
-          ><select id="chain" aria-label="Chain"></select
-          ><select id="size" aria-label="Minimum TVL">
-            <option value="0">All TVL sizes</option>
-            <option value="50000000">$50M+ TVL</option>
-            <option value="1000000000">$1B+ TVL</option></select
-          ><select id="sort" aria-label="Sort protocols">
-            <option value="value">Value ↓</option>
-            <option value="growth">7d change ↓</option>
-            <option value="peer">Peer token share ↓</option>
-            <option value="hour">Scenario $/hour ↓</option>
-            <option value="tvl">TVL ↓</option>
-          </select>
-        </div>
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Protocol</th>
-                <th>TVL</th>
-                <th>7d change</th>
-                <th>Value · USD</th>
-                <th>Peer token share</th>
-                <th>Scenario $/h</th>
-                <th>Research lane</th>
-              </tr>
-            </thead>
-            <tbody id="list"></tbody>
-          </table>
-        </div>
-        <footer>
-          <button id="prev">← Previous</button><span id="page"></span
-          ><button id="next">Next →</button>
-        </footer>
-      </section>
-      <dialog id="detail">
-        <button id="close" aria-label="Close detail">Close ×</button>
-        <article id="record"></article>
-      </dialog>
-    </main>
-    <script src="../data.js"></script>
-    <script src="app.js"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar — pre-token launch radar</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Token Radar</span>
+    <span class="topbar-note">DefiLlama / 2026-11-14 UTC</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="masthead">
+    <div>
+      <h1>Token launch radar</h1>
+      <p class="lede">Rank protocols that have not launched a token yet by what one could be worth, and cost the work of farming each one.</p>
+    </div>
+    <button id="auditBtn" class="btn" type="button">Model audit &gt;</button>
+  </section>
+
+  <section class="kpis" aria-label="Coverage">
+    <div class="kpi"><span class="kpi-num" id="kTotal">—</span><span class="kpi-lab">Snapshot protocols ranked</span></div>
+    <div class="kpi"><span class="kpi-num" id="kWatch">—</span><span class="kpi-lab">Official watchlist covered</span></div>
+    <div class="kpi"><span class="kpi-num" id="kPriced">—</span><span class="kpi-lab">Positive market-cap labels</span></div>
+    <div class="kpi"><span class="kpi-num" id="kAudit">—</span><span class="kpi-lab">Independent audit · median error factor</span></div>
+  </section>
+
+  <section id="auditPanel" class="audit" hidden>
+    <h2>Model audit</h2>
+    <p id="auditIntro"></p>
+    <table class="audit-table">
+      <thead><tr><th>Model</th><th>Fold A</th><th>Fold B</th></tr></thead>
+      <tbody id="auditRows"></tbody>
+    </table>
+    <p class="audit-verdict" id="auditVerdict"></p>
+    <p class="audit-note">Final coefficients use all 128 priced records. This measures cross-sectional cap error among priced tokens. Missing prices, correlated protocols and the TVL inclusion floor limit transfer to unlaunched projects. Listing age measures time tracked. Launch dates, FDV, claim eligibility and rewards are absent.</p>
+  </section>
+
+  <section class="board">
+    <div class="board-head">
+      <h2>Protocol board</h2>
+      <span id="matchCount" class="match-count"></span>
+    </div>
+    <div class="lanes" id="lanes" role="tablist" aria-label="Research lane"></div>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Search protocol or slug" aria-label="Search protocol or slug">
+      <select id="fCat" aria-label="Category"><option value="">All categories</option></select>
+      <select id="fChain" aria-label="Chain"><option value="">All chains</option></select>
+      <select id="fTvl" aria-label="TVL size">
+        <option value="">All TVL sizes</option>
+        <option value="big">TVL $1B and up</option>
+        <option value="mid">TVL $100M – $1B</option>
+        <option value="small">TVL under $100M</option>
+      </select>
+      <select id="fSort" aria-label="Sort">
+        <option value="value">Value ↓</option>
+        <option value="tvl">TVL ↓</option>
+        <option value="growth">7d change ↓</option>
+        <option value="share">Token share ↓</option>
+        <option value="hour">Scenario $/h ↓</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table class="grid">
+        <thead><tr>
+          <th>Rank</th><th>Protocol</th><th>TVL</th><th>7d change</th>
+          <th>Implied value</th><th>Token share</th><th>Scenario $/h</th><th>Lane</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="empty" hidden>No protocol matches these filters.</p>
+    </div>
+  </section>
+</main>
+
+<div id="sheetWrap" class="sheet-wrap" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetName">
+    <div class="sheet-top">
+      <span id="sheetCrumb" class="crumb"></span>
+      <button id="sheetClose" class="btn" type="button">Close ×</button>
+    </div>
+    <h2 id="sheetName"></h2>
+    <p id="sheetMeta" class="sheet-meta"></p>
+    <div class="stats">
+      <div class="stat"><span class="stat-lab" id="statValLab">Implied value</span><span class="stat-num" id="statVal"></span></div>
+      <div class="stat"><span class="stat-lab">TVL</span><span class="stat-num" id="statTvl"></span></div>
+      <div class="stat"><span class="stat-lab">Peer token share</span><span class="stat-num" id="statShare"></span></div>
+    </div>
+    <h3>Valuation evidence</h3>
+    <p id="sheetEvidence"></p>
+    <h3>Farm decision · conditional trial</h3>
+    <p id="sheetFarm"></p>
+    <div class="scenario">
+      <label>Hypothetical award $<input id="inReward" type="number" min="0" step="10" value="100"></label>
+      <label>Eligibility if launched %<input id="inElig" type="number" min="0" max="100" step="5" value="25"></label>
+    </div>
+    <p class="verdict" id="sheetVerdict"></p>
+    <ol id="sheetSteps" class="steps"></ol>
+  </div>
+</div>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
 </html>
