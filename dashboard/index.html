@@ -1,15 +1,86 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar: pre-token protocols ranked by implied value</title>
-<link rel="stylesheet" href="app.css">
-</head>
-<body>
-<a class="skip" href="#board">Skip to the board</a>
-<main id="board" tabindex="-1" aria-busy="true"></main>
-<script src="../data.js"></script>
-<script src="app.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Token Radar | Research desk</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><i aria-hidden="true"></i>Token Radar</div>
+      <span id="stamp"></span>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <h1>Launch research desk</h1>
+          <p>
+            Screen candidates, inspect comparable valuations and price the work.
+          </p>
+        </div>
+        <button id="audit">Model audit &gt;</button>
+      </section>
+      <section
+        class="metrics"
+        id="kpi"
+        aria-label="Snapshot integrity"
+      ></section>
+      <section id="research" hidden></section>
+      <section id="workspace">
+        <div class="head">
+          <h2>Protocol board</h2>
+          <small id="count"></small>
+        </div>
+        <nav id="lanes" aria-label="Research lanes"></nav>
+        <div class="filters">
+          <input
+            id="query"
+            type="search"
+            aria-label="Search protocol"
+            placeholder="Search protocol or slug"
+          /><select id="category" aria-label="Category"></select
+          ><select id="chain" aria-label="Chain"></select
+          ><select id="size" aria-label="Minimum TVL">
+            <option value="0">All TVL sizes</option>
+            <option value="50000000">$50M+ TVL</option>
+            <option value="1000000000">$1B+ TVL</option></select
+          ><select id="sort" aria-label="Sort protocols">
+            <option value="value">Value ↓</option>
+            <option value="growth">7d change ↓</option>
+            <option value="peer">Peer token share ↓</option>
+            <option value="hour">Scenario $/hour ↓</option>
+            <option value="tvl">TVL ↓</option>
+          </select>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Protocol</th>
+                <th>TVL</th>
+                <th>7d change</th>
+                <th>Value · USD</th>
+                <th>Peer token share</th>
+                <th>Scenario $/h</th>
+                <th>Research lane</th>
+              </tr>
+            </thead>
+            <tbody id="list"></tbody>
+          </table>
+        </div>
+        <footer>
+          <button id="prev">← Previous</button><span id="page"></span
+          ><button id="next">Next →</button>
+        </footer>
+      </section>
+      <dialog id="detail">
+        <button id="close" aria-label="Close detail">Close ×</button>
+        <article id="record"></article>
+      </dialog>
+    </main>
+    <script src="../data.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>
