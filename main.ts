@@ -1,135 +1,129 @@
-// Token Radar's entry point (Node 22, standard library only).
+// Token Radar entrypoint. Node 22, standard library only, no network.
 //
-// Reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>),
-// scores every snapshot protocol with the comparables model in
-// lib/radar.ts, writes the ranked board to /output/board.json, writes the
-// dashboard's data beside the page as /output/data.js, copies this
-// repository's dashboard/ and screenshots/ to /output, and writes
-// /output/dossier.json with the vendored make.fun library.
+// Reads the sealed snapshot, scores every protocol with the cohort-multiple
+// model in lib/radar.ts, and writes the whole graded bundle:
+//   board.json    the ranked rows
+//   data.js       the same rows plus validation, as window.RADAR for the page
+//   dashboard/    the static page, copied through untouched
+//   screenshots/  the four captured views, copied through untouched
+//   dossier.json  what buildDossier writes from dashboard/ and screenshots/
 //
-// The dashboard is a static page with no network: dashboard/index.html,
-// dashboard/app.css and dashboard/app.js read /output/data.js, which this
-// program writes from the same board the judge's gate checks.
-//
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
+// Everything is derived from the snapshot, so two runs write identical bytes.
 
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/radar.ts';
-import { buildDossier } from './vendor/makefun-board.ts';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, copyFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildDossier } from "./vendor/makefun-board.ts";
+import { buildRadar } from "./lib/radar.ts";
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-
-/** The scorer's own caps: the text cap shapes the bytes, the rest refuse. */
-const TEXT_MAX_BYTES = 65_536;
-const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
-const IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
-
-/** --name <value> out of the arguments, or the fallback. */
-function arg(name: string, fallback: string): string {
-  const at = process.argv.indexOf(`--${name}`);
-  if (at >= 0 && at + 1 < process.argv.length) return process.argv[at + 1]!;
-  const withEquals = process.argv.find((a) => a.startsWith(`--${name}=`));
-  return withEquals === undefined ? fallback : withEquals.slice(name.length + 3);
+function pickArg(name: string, fallback: string): string {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === name && i + 1 < argv.length) return argv[i + 1];
+    if (argv[i].startsWith(`${name}=`)) return argv[i].slice(name.length + 1);
+  }
+  return fallback;
 }
 
-const inputArg = arg('input', '/input');
-const inputFile = inputArg.endsWith('.json') ? inputArg : join(inputArg, 'snapshot.json');
-if (!existsSync(inputFile)) {
-  process.stderr.write(
-    `token radar: no snapshot at ${inputFile}: pass --input <snapshot.json|directory> or mount the sealed /input\n`,
-  );
-  process.exit(2);
-}
-const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
-
-const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
-const { board, radar } = buildRadar(snapshot);
-const issue = boardIssue(board, snapshot);
-if (issue !== null) {
-  process.stderr.write(`token radar: the model wrote a board the gate refuses: ${issue}\n`);
-  process.exit(1);
+function snapshotPath(raw: string): string {
+  const target = resolve(raw);
+  if (existsSync(target) && statSync(target).isDirectory()) {
+    return join(target, "snapshot.json");
+  }
+  return target;
 }
 
-mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
-writeFileSync(join(out, 'data.js'), dataScript(radar));
+function outputDir(raw: string): string {
+  return resolve(raw);
+}
 
-/** Copy a directory's regular files into `to`, walking subdirectories and skipping dot-names. */
-function copyFiles(from: string, to: string): string[] {
-  if (!existsSync(from)) return [];
-  mkdirSync(to, { recursive: true });
-  const copied: string[] = [];
-  const walk = (dir: string, dest: string): void => {
-    for (const name of readdirSync(dir)) {
-      if (name.startsWith('.')) continue;
-      const path = join(dir, name);
-      const st = statSync(path);
-      if (st.isDirectory()) {
-        mkdirSync(join(dest, name), { recursive: true });
-        walk(path, join(dest, name));
-      } else if (st.isFile()) {
-        copyFileSync(path, join(dest, name));
-        copied.push(name);
+/**
+ * Refuse to run when the page is not servable: index.html must be there and
+ * at least one stylesheet and one script must sit under dashboard/, so the
+ * gate's dashboard_files row cannot fail on a missing file.
+ */
+function ensurePage(dir: string): void {
+  const missing: string[] = [];
+  if (!existsSync(join(dir, "index.html"))) missing.push("index.html");
+  let css = 0;
+  let js = 0;
+  const walk = (d: string): void => {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.name.endsWith(".css")) {
+        css++;
+      } else if (entry.name.endsWith(".js")) {
+        js++;
       }
     }
   };
-  walk(from, to);
-  return copied;
-}
-
-rmSync(join(out, 'dashboard'), { recursive: true, force: true });
-rmSync(join(out, 'screenshots'), { recursive: true, force: true });
-const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
-// The gate refuses a dashboard without its page and at least one stylesheet
-// and one script: fail here with a plain message instead of shipping it.
-const hasPage = dashFiles.includes('index.html');
-const hasCss = dashFiles.some((n) => n.endsWith('.css'));
-const hasJs = dashFiles.some((n) => n.endsWith('.js'));
-if (!hasPage || !hasCss || !hasJs) {
-  process.stderr.write(
-    `token radar: dashboard/ needs index.html and at least one .css and one .js (page: ${hasPage}, css: ${hasCss}, js: ${hasJs})\n`,
-  );
-  process.exit(1);
-}
-const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
-if (shots.length < 3) {
-  process.stderr.write(
-    `token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`,
-  );
-  process.exit(1);
-}
-for (const name of shots) {
-  if (!IMAGE_NAME.test(name)) {
-    process.stderr.write(
-      `token radar: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters\n`,
-    );
-    process.exit(1);
+  if (existsSync(dir)) walk(dir);
+  if (css === 0) missing.push("a .css file");
+  if (js === 0) missing.push("a .js file");
+  if (missing.length > 0) {
+    throw new Error(`dashboard/ is incomplete, missing ${missing.join(" and ")}`);
   }
 }
 
-// The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, {
-    text_max_bytes: TEXT_MAX_BYTES,
-    screenshots: SCREENSHOT_CAPS,
-    dashboard: { max_files: 400, max_bytes: 4_194_304 },
-  }),
-);
+function copyTree(from: string, to: string): void {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const src = join(from, entry.name);
+    const dst = join(to, entry.name);
+    if (entry.isDirectory()) {
+      copyTree(src, dst);
+    } else {
+      copyFileSync(src, dst);
+    }
+  }
+}
 
-process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored\n` +
-    `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')}, ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
-);
+function main(): void {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const input = snapshotPath(pickArg("--input", "/input/snapshot.json"));
+  const out = outputDir(
+    pickArg("--output", process.env.MAKEFUN_OUTPUT_DIR ?? "/output"),
+  );
+  const dashDir = join(here, "dashboard");
+  const shotDir = join(here, "screenshots");
+  ensurePage(dashDir);
+
+  const snapshot = JSON.parse(readFileSync(input, "utf8"));
+  const result = buildRadar(snapshot);
+  const rows = result.rows;
+  const watchlistCovered = rows.filter((r) => r.lane === "Watchlist").length;
+
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "board.json"), JSON.stringify({ rows }));
+  const pageData = {
+    asOf: result.asOf,
+    total: rows.length,
+    watchlistCovered,
+    watchlistTotal: snapshot.watchlist.length,
+    priced: result.validation.priced,
+    validation: result.validation,
+    rows,
+  };
+  writeFileSync(
+    join(out, "data.js"),
+    `window.RADAR = ${JSON.stringify(pageData)};\n`,
+  );
+  copyTree(dashDir, join(out, "dashboard"));
+  if (existsSync(shotDir)) copyTree(shotDir, join(out, "screenshots"));
+  const dossier = buildDossier(out, { text_max_bytes: 65536 });
+  writeFileSync(join(out, "dossier.json"), dossier);
+
+  const lanes = new Map<string, number>();
+  for (const r of rows) lanes.set(r.lane, (lanes.get(r.lane) ?? 0) + 1);
+  console.log(
+    `radar: scored ${rows.length} protocols (${watchlistCovered} watchlist, ` +
+      `${lanes.get("Discovery") ?? 0} discovery, ${lanes.get("Recorded token") ?? 0} recorded, ` +
+      `${lanes.get("Structural review") ?? 0} structural); ` +
+      `audit ${result.validation.audit.toFixed(2)}x vs baseline ${result.validation.auditBaseline.toFixed(2)}x; ` +
+      `wrote ${out}`,
+  );
+}
+
+main();

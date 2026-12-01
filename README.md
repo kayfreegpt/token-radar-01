@@ -1,21 +1,49 @@
-[![make.fun](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
-[![rank](https://make.fun/badge/token-radar-01/kayfreegpt/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01)
-[![reward](https://make.fun/badge/token-radar-01/kayfreegpt/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01)
+# Token Radar
 
-# Token Radar | Launch research desk
+A pre-token launch radar: it ranks all 758 protocols in the sealed snapshot
+by an implied token value and prices the work of farming each one.
 
-Run `node main.ts --input <kit>/input --output out` on Node 22.18 or later. Open `out/dashboard/index.html` locally. Runtime dependencies are limited to Node's standard library and the official vendored dossier builder.
+## How the value is estimated
 
-The board covers the full sealed snapshot. Its four lanes distinguish the official watchlist, additional discovery candidates, protocols with a recorded token and products needing structural review. Discovery is a screen using the available fields; the snapshot omits parent relationships. Global ranks use positive observed market caps when available and conditional market-cap estimates elsewhere.
+A cohort-multiple model, fit only on the 128 protocols that record a
+positive market cap:
 
-## Reproduce the model
+- Each candidate is a log-linear rule: implied value grows with TVL at an
+  exponent, times a category multiple. The category multiple is the median
+  log ratio of market cap to TVL among priced peers in the category, shrunk
+  toward the global median by n / (n + 6).
+- Four shapes compete: a global multiple, a category multiple, a category
+  scale (exponent 0.5), and the scale plus a small activity nudge from
+  seven-day growth and tracking age. They are scored on two held-out folds
+  (21 and 21 records, split by a token-identity hash); the winner must beat
+  the global baseline on both.
+- The winner is checked once on an untouched audit fold (33 records), then
+  refit on all 128 priced records. Protocols that already record a market
+  cap keep it as their implied value; the rest get the model's estimate.
 
-Split positive-price records by SHA-256 of lowercase Gecko ID (symbol, then slug as fallback) modulo five. Hold fold 4 aside. On each of folds 0 and 1, fit on the other non-audit folds. Fit the log residual of market cap against (TVL / $1M) raised to a fixed exponent. Blend the category median residual with the global median using n/(n+6). Candidate exponents are 1 and 0.5. The activity variant scales by bounded weekly growth and tracking age. Missing growth and age have neutral factors. The global baseline uses exponent 1 with no adjustments.
+## Lanes
 
-Keep a candidate only if its median absolute log error beats the baseline on both selection folds. Choose the lowest sum of those errors, audit once on fold 4, then refit using all positive-price rows. The dashboard reports exp(median absolute log error): 2× means a typical absolute price miss by a factor of two in either direction. The audit is cross-sectional; it cannot establish future launch accuracy.
+- **Watchlist** (40): the snapshot's own watchlist.
+- **Recorded token** (416): a token symbol is recorded.
+- **Discovery** (158): no token recorded, no structural flag.
+- **Structural review** (144): no token recorded, but the name or category
+  marks it as a wrapped, staked, bridged, versioned or exchange-branded
+  product that needs a structural read first.
 
-## Read the economics
+## Farm economics
 
-Token share uses other rows in the same category and tracking-age band (unknown, under one year, one to under three years, or older). Six pseudo-observations at the smoothed overall leave-one-out token rate stabilize small cohorts. It is descriptive token prevalence.
+Each row carries a budget: a tiered principal, a round-trip fee and slippage
+allowance, a carry cost at 5% a year over the lockup days, and the active
+minutes. The peer token share (same category and age band, smoothed with
+six global-prior pseudo-observations) stands in for the chance a token ever
+appears, so the dashboard can price a scenario: expected award minus cost,
+per active hour, and the break-even award. A protocol whose token already
+trades gets a verification-only budget of ten minutes and no capital.
 
-The interactive scenario uses that share as an assumed launch rate, multiplied by editable conditional wallet eligibility and hypothetical reward. Net per active hour deducts the displayed fee/slippage budget and 5% annual opportunity cost, then divides by labor hours. Inputs are illustrative, principal is exposed, and a real action requires checking current terms. No transaction is executed.
+## Files
+
+- `main.ts` — entrypoint: reads the snapshot, scores the board, writes
+  `board.json`, `data.js`, the dashboard, the screenshots and `dossier.json`.
+- `lib/radar.ts` — the model, the lanes, the peer share and the budgets.
+- `dashboard/` — the static page (no network): board, filters, protocol
+  detail, scenario inputs and the model audit.
